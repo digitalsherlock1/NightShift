@@ -1,0 +1,117 @@
+const libText=DATASET, names=['English','বাংলা','हिन्दी','Español','Français'], langs=['en','bn','hi','es','fr'];
+const stories=libText.stories,source=libText.sources;
+const storyCore=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(atob(libText.wasm),c=>c.charCodeAt(0)))).exports;
+let lang=load('ds.lang',0),view='home',sid=0,st,unsaved=false;
+if(!int(lang,4))lang=0;
+const colors=['#78ead5','#ffb98c','#a7bfff','#ffcf70','#caabfc','#7ad4ff'];
+const h=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+function tr(s){
+ if(s.startsWith('#')&&s.includes(' · ')){let a=s.split(' · ');a[2]=tr(a[2]);return a.join(' · ')}
+ if(!lang)return s;
+ const dict=libText.dict[lang-1];
+ if(s.startsWith('Mira shows')&&s.includes('depot.example'))return tr('Mira shows you the text. It says her wages are frozen.')+' '+tr('The official payroll domain is depot.example. Its subdomains are allowed.');
+ if(s.match(/^[\d.:A-Z ]+ · |.+ → .+|\.invalid$|\.example$|^A B C/)&&!s.includes(' ' + 'the' + ' '))return s;
+ if(/^[0-3]\/3 leads$/.test(s))return s[0]+'/3 '+['','সূত্র','सुराग','pistas','indices'][lang];if(dict[s])return dict[s];
+ const tags=['✓ Belongs to this case — ','✕ Other ticket — ','✓ Lead pinned. ','−10 points. Check the last record again. ','−10 points. Choose the action that addresses the finding. '];
+ for(const prefix of tags)if(s.startsWith(prefix))return (dict[prefix.trim()]||prefix)+' '+tr(s.slice(prefix.length));
+ let out=s;
+ for(const a of libText.fragments)if(out.includes(a)&&dict[a])out=out.replace(a,dict[a]);
+ return out;
+}
+const L=x=>h(tr(x));
+function local(root){
+ if(!lang)return;
+ const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+ while(walker.nextNode()){
+ let el=walker.currentNode,s=el.data.trim();if(!s||el.parentElement.tagName==='SCRIPT')continue;
+ let translated=tr(s);if(s!==translated){el.data=el.data.replace(s,()=>translated);el.parentElement.title=s}
+ }
+}
+const initialTools=$('tools').innerHTML;
+function nav(){
+ document.documentElement.lang=langs[lang];
+ $('snav').innerHTML=`<button class="${view!='classic'?'active':''}" onclick="desk()">${L('Story desk')}</button><button class="${view=='classic'?'active':''}" onclick="classic()">${L('Classic cases')} · 100</button><label><small>${L('Language')}</small><select onchange="language(+this.value)">${list(5,i=>`<option value="${i}" ${i===lang?'selected':''}>${names[i]}</option>`)}</select></label>`;
+ $('tools').style.display=view==='classic'?'flex':'none';
+ $('tools').innerHTML=initialTools;stats();local($('tools'));
+ document.querySelector('.bar').style.display=view==='classic'?'block':'none';
+ $('info').innerHTML=lang?L('Machine-assisted translation. Check technical details in English.'):'DIGITALSHERLOCK &nbsp; / &nbsp; OFFLINE &nbsp; / &nbsp; C++';
+}
+function classic(){
+ view='classic';nav();resume();
+}
+function language(i){lang=i;store('ds.lang',lang);nav();if(view==='home')desk();else if(view==='story')play();else({files:library,daily,help,career,game:resume}[page]||resume)()}
+function recordState(i){
+ let a=load('ds.story.'+i,null);
+ if(a&&int(a.r,4)&&int(a.bad,10000)&&int(a.hints,15)&&int(a.seed,99999)&&Array.isArray(a.pick)&&a.pick.every(k=>int(k,2))&&a.pick.length<=3&&typeof a.won==='boolean'&&int(a.best,100))return a;
+ return {r:0,bad:0,hints:0,seed:Math.floor(Math.random()*100000),pick:[],best:0,won:false,wrong:false}
+}
+function remember(){try{localStorage.setItem('ds.story.'+sid,JSON.stringify(st))}catch{unsaved=true}}
+let shelf=load('ds.shelf',1);
+if(!int(shelf,25))shelf=1;
+const volume=i=>i<6?0:1+Math.floor((i-6)/4);
+function turn(x){shelf=x;store('ds.shelf',shelf);desk()}
+function desk(){
+ view=page='home';nav();
+ let completed=stories.filter((s,i)=>recordState(i).best>0).length;
+ const last=load('ds.last',null),start=shelf?6+(shelf-1)*4:0;
+ const label=i=>L(libText.groups[i]);
+ const resumable=int(last,105)&&recordState(last).r!==4;
+ app.innerHTML=`<section class=banner>${skyline()}<article><small class=mint>${completed} / 106 ✓ &nbsp; · &nbsp; 424 ${['rooms','ঘর','कमरे','salas','salles'][lang]}</small><h1>${L('The night desk')}</h1><p>${L('Follow the calls across 26 collections. Solve the case, then read the real report.')}</p>${resumable?'<button class="primary resume" onclick="openStory('+last+')">'+L('Continue')+' · '+L(stories[last][0][0])+' →</button>':''}</article></section>
+ <div class="shelf line"><label for="collection"><small>${L('Collection')} · ${shelf+1}/26</small></label><select id="collection" onchange="turn(+this.value)">${list(26,g=>{const first=g?6+(g-1)*4:0,len=g?4:6;return `<option value="${g}" ${g===shelf?'selected':''}>${String(g+1).padStart(2,'0')} · ${label(g)} (${Array.from({length:len},(_,k)=>recordState(first+k).best).filter(Boolean).length}/${len})</option>`})}</select><div class=row><button aria-label="Previous" onclick="turn(${(shelf+25)%26})">←</button><button aria-label="Next" onclick="turn(${(shelf+1)%26})">→</button></div></div>
+ <div class="filegrid ${shelf?'quartet':''}">${list(shelf?4:6,k=>{
+ let i=k+start,state=recordState(i),a=stories[i][0];return `<button style="--c:${colors[(k+shelf)%6]}" class=file onclick="openStory(${i})"><div class=fhead><div><small style="color:var(--c)">${num(i)} / ${L(['Beginner','Intermediate','Expert'][shelf?[0,0,1,2][k]:k>>1])}</small><h2>${L(a[0])}</h2></div>${emblem((k+shelf)%6)}</div><div><p>${L(a[1])}</p></div><div class="line foot"><span>${L(state.r===4?'Solution':state.r||state.pick.length?'Continue':'Start')} →</span><small>${state.best?'✓ '+state.best+' / 100':state.r+' / 4'}</small></div></button>`})}</div><p class=small>${L('Stories and records are fictional. The historical sources are linked after each case.')}</p>`;window.scrollTo(0,0);
+}
+function openStory(i){shelf=volume(i);store('ds.shelf',shelf);store('ds.last',i);view=page='story';sid=i;st=recordState(i);nav();play()}
+function replay(){let b=st.best;st={r:0,bad:0,hints:0,seed:Math.floor(Math.random()*100000),pick:[],best:b,won:false,wrong:false};update()}
+function scoreNow(){return storyCore.points(st.bad,[1,2,4,8].filter(x=>x&st.hints).length)}
+function update(keep=false){remember();play(keep)}
+function selectLead(j){
+ if(st.won||st.r>=4)return;
+ if(st.r===1){if(st.pick.includes(j))return;st.pick.push(j)}else st.pick=[j];
+ st.wrong=false;update(true)
+}
+function verify(){
+ if(st.won||st.r>3||st.pick.length!==(st.r===1?3:1))return;
+ const [a,b=-1,c=-1]=st.pick;
+ if(storyCore.check(st.r,a,b,c)){st.won=true;st.wrong=false}
+ else{st.bad++;st.wrong=true;st.pick=[]}
+ update(true)
+}
+function advance(){
+ if(!st.won||st.r>=4)return;st.r++;st.won=false;st.pick=[];st.wrong=false;
+ if(st.r===4)st.best=Math.max(st.best,scoreNow());
+ update()
+}
+function guide(){if(st.r<4&&!st.won){st.hints|=1<<st.r;update(true)}}
+function play(keep=false){
+ const a=stories[sid],j=st.r,done=j===4,rec=a[j+1],chain=j===1,tip=st.hints&(1<<j),order=shuffle([0,1,2],rng(st.seed+sid*23+j*7));
+ if(chain&&order.join('')==='012')order.reverse();
+ const top=`<div class=line><button onclick="desk()">← ${L('Back to cases')}</button><strong>${L('Score')} · ${scoreNow()}/100</strong></div><h1 class=space>${L(a[0][0])}</h1>${j===0&&sid>=6?'':'<p>'+L(a[0][1])+'</p>'}<div class=stages>${list(4,k=>`<span class="${k<j?'past':k===j?'now':''}">${k<j?'✓':'0'+(k+1)} &nbsp; ${L(a[k+1][0])}</span>`)}</div>`;
+ const notes=`<div class=card><small class=mint>${L('Evidence notebook')}</small>${list(j,k=>`<details open><summary>${L(a[k+1][0])}</summary>${previousCard(k)}<p>${L(a[k+1][6])}</p></details>`)}${!j?`<p>${L('No timer. A mistake costs 10 points. Each hint costs 5.')}</p>`:''}${lang?`<details><summary>${L('English original')}</summary><p>${h(a[0][1])}</p>${(done?[...a[5],a[0][2]]:[...rec.slice(1,3),...order.map(i=>rec[3+i]),...(st.won?[rec[6]]:[])]).map(x=>'<p>'+h(x)+'</p>').join('')}</details>`:''}</div>`;
+ let body='';
+ if(done){body=`<div class="card solution closed"><small class=mint>✓ ${L('Case closed')}</small><h2>${L('Response plan')}</h2>${list(3,i=>`<div class=step><b>0${i+1}</b><p>${L(a[5][i])}</p></div>`)}<div class="book news"><small>${L(sid<6?'Real incident':'Shared source for this collection')}</small><h3>${h(source[sid][0])}</h3><p>${L(a[0][2])}</p><p class=small>${L("Stories and records are fictional. The historical sources are linked after each case.")}</p><a href="${source[sid][1]}" target="_blank" rel="noopener noreferrer">${L('Read the original report')} ↗ · ${new URL(source[sid][1]).hostname}</a></div><div class="row space"><button class=primary onclick="${sid<stories.length-1?'openStory('+(sid+1)+')':'desk()'}">${L(sid<stories.length-1?'Next case →':'Back to cases')}</button><button onclick="replay()">${L('Replay')}</button></div></div>`}
+ else if(j===3&&!st.open){
+ body=`<form class=card onsubmit="unlock(event)"><small class=mint>${L('Unlock the final room')}</small><h2>${L(libText.locks[sid][0])}</h2><p>${L('Use your notebook. Enter the ID or time shown in the evidence.')}</p><input id=lock autocomplete=off aria-label="ID / HH:MM" maxlength=14 required style="width:100%;background:#08101c;color:white;border:1px solid #588c96;font:22px monospace;padding:14px;border-radius:9px;margin:16px 0"><button class=primary>${L('Check the evidence')}</button>${st.wrong?'<p role=status class=notice>'+L('Try again')+' −10</p>':''}<details><summary>${L('Hint')} · 0</summary>${h(libText.locks[sid][2])}</details></form>`
+ }
+ else{
+ const cards=order.map((k,idx)=>`<button onclick="selectLead(${k})" class="pick ${st.pick.includes(k)?'chosen':''}" aria-pressed="${st.pick.includes(k)}" ${chain&&st.pick.includes(k)||tip&&!chain&&k===order.filter(x=>x!==0)[0]?'disabled':''}><b>${st.pick.includes(k)?chain?st.pick.indexOf(k)+1:'✓':'ABC'[idx]}</b><span>${L(rec[3+k])}</span></button>`).join('');
+ body=`<div class=card><small class=mint>${L('Room')} 0${j+1} / 04</small><h2>${L(rec[0])}</h2><p>${L(rec[1])}</p>${st.won?`<div class="notice ok" role=status>✓ ${L(rec[6])}</div><button class="primary space" onclick="advance()">${L(j===3?'Solution':'Next room')} →</button>`:`<h3 class=space>${L(rec[2])}</h3>${chain?'<small>'+L('Select all three in order')+'</small>':''}${cards}
+ ${st.wrong?'<div role=status class=notice>'+L(chain?'Check the order and try again.':'Compare the times, IDs and permissions. One detail contradicts your answer.')+'</div>':''}
+ ${tip?'<p class=small>'+ (chain?L('The first item is')+' '+L(rec[3]):L('Look at the two remaining choices.'))+'</p>':''}
+ <div class="row space"><button class=primary onclick="verify()" ${st.pick.length===(chain?3:1)?'':'disabled'}>${L('Check the evidence')}</button>${chain?'<button onclick="st.pick.pop();update(true)">'+L('Undo')+'</button>':''}${tip?'':'<button onclick="guide()">'+L('Hint')+' −5</button>'}</div>`}</div>`
+ }
+ app.innerHTML=top+(unsaved?L('Save unavailable'):'')+`<section class=split>${body}${notes}</section>`;if(!keep)window.scrollTo(0,0)
+}
+desk();
+function unlock(e){
+ e.preventDefault();
+ let val=$('lock').value.trim().toUpperCase().replace(/[০-৯०-९]/g,z=>String(z.charCodeAt(0)-(z.charCodeAt(0)>=2534?2534:2406))).replace(/[#\s:ঃ]/g,'');
+ if(!val)return;
+ if(val===libText.locks[sid][1]){st.open=true;st.wrong=false}
+ else{st.wrong=true;st.bad++}
+ update(true)
+}
+function previousCard(k){
+ const line=stories[sid][k+1];
+ return '<p class=mint>'+ (k===1?line.slice(3,6).map(x=>'<span class=noteline>'+L(x)+'</span>').join(''):L(line[3]))+'</p>'
+}
