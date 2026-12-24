@@ -1,0 +1,10 @@
+On a training PC, compare the process path, parent and start time in a process monitor. A familiar filename alone cannot identify the program. During an active incident, prioritise containment.
+Compare the visible sender, Reply-To and trusted mail gateway records. Even authenticated mail can come from a compromised account.
+Line up the sign-in, session ID and account change on one timeline. An unfamiliar IP is a lead. Confirm it against VPN and device records.
+Match a device serial and mount time to file activity. A matching hash supports identical content. Establish transfer direction and permission separately.
+In a saved packet capture, filter by host and check destinations, timing and byte counts. Correlate with application logs before judging what moved.
+Compare effective permissions with audit records. Permission shows what was possible. A successful event is stronger evidence of what happened.
+Record device state, app identity, permission history and timestamps. Preserve evidence before making changes when containment allows.
+When reading a memory report, pair each process ID with its start time. Compare process, network and event records in the same time zone.
+Check client access logs alongside server process records. Changes over a file share can occur without the writer running on the server.
+Separate observations from inferences in your report. Record missing sources, preserve originals and state what evidence would change your conclusion.
